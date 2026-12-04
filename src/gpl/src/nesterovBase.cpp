@@ -1354,6 +1354,9 @@ FloatPoint NesterovBaseCommon::getWireLengthGradientWA(const GCell* gCell,
   FloatPoint gradientPair;
 
   for (auto& gPin : gCell->gPins()) {
+    if (clock_aware_ && clock_aware_->drops(gPin->getGNet())) {
+      continue;
+    }
     auto tmpPair = getWireLengthGradientPinWA(gPin, wlCoeffX, wlCoeffY);
 
     debugPrint(log_,
@@ -1462,7 +1465,13 @@ FloatPoint NesterovBaseCommon::getWireLengthGradientPinWA(const GPin* gPin,
 FloatPoint NesterovBaseCommon::getWireLengthPreconditioner(
     const GCell* gCell) const
 {
-  return FloatPoint(gCell->gPins().size(), gCell->gPins().size());
+  auto pin_count = gCell->gPins().size();
+  if (clock_aware_ && clock_aware_->hasDroppedNets()) {
+    for (const auto* pin : gCell->gPins()) {
+      pin_count -= clock_aware_->drops(pin->getGNet());
+    }
+  }
+  return FloatPoint(pin_count, pin_count);
 }
 
 void NesterovBaseCommon::updateDbGCells()
@@ -2698,6 +2707,7 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
   }
 
   wireLengthGradSum_ = 0;
+  clockGradSum_ = 0;
   densityGradSum_ = 0;
 
   float gradSum = 0;
@@ -2736,6 +2746,9 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
     FloatPoint sumPrecondi(
         wireLengthPreCondi.x + (densityPenalty_ * densityPrecondi.x),
         wireLengthPreCondi.y + (densityPenalty_ * densityPrecondi.y));
+    if (const auto* clock = nbc_->clockAware()) {
+      clockGradSum_ += clock->addForce(gCell, sumGrads[i], sumPrecondi);
+    }
 
     sumPrecondi.x
         = std::max(sumPrecondi.x, NesterovPlaceVars::minPreconditioner);
@@ -2756,6 +2769,9 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
              wireLengthGradSum_);
   debugPrint(
       log_, GPL, "updateGrad", 1, "DensityGradSum: {:g}", densityGradSum_);
+  if (nbc_->clockAware()) {
+    debugPrint(log_, GPL, "updateGrad", 1, "ClockGradSum: {:g}", clockGradSum_);
+  }
   debugPrint(log_, GPL, "updateGrad", 1, "GradSum: {:g}", gradSum);
 }
 
@@ -2845,6 +2861,9 @@ void NesterovBase::updateSingleGradient(
   FloatPoint sumPrecondi(
       wireLengthPreCondi.x + (densityPenalty_ * densityPrecondi.x),
       wireLengthPreCondi.y + (densityPenalty_ * densityPrecondi.y));
+  if (const auto* clock = nbc_->clockAware()) {
+    clock->addForce(gCell, sumGrads[gCellIndex], sumPrecondi);
+  }
 
   sumPrecondi.x = std::max(sumPrecondi.x, NesterovPlaceVars::minPreconditioner);
   sumPrecondi.y = std::max(sumPrecondi.y, NesterovPlaceVars::minPreconditioner);

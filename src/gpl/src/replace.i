@@ -2,6 +2,11 @@
 // Copyright (c) 2020-2025, The OpenROAD Authors
 
 %{
+#include <cmath>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+
 #include "ord/OpenRoad.hh"
 #include "gpl/Replace.h"
 #include "odb/db.h"
@@ -73,6 +78,40 @@ static gpl::PlaceOptions getOptions(
   checkKey(keys, "-init_density_penalty", options.initDensityPenaltyFactor);
   checkKey(keys, "-init_wirelength_coef", options.initWireLengthCoef);
   checkKey(keys, "-reference_hpwl", options.referenceHpwl);
+
+  checkFlag(flags, "-clock_aware", options.clock_aware.enabled);
+  if (options.clock_aware.enabled) {
+    auto& clock = options.clock_aware;
+    checkFlag(flags, "-clock_aware_drop_clock_net", clock.drop_clock_net);
+    checkKey(keys, "-clock_aware_start_overflow", clock.start_overflow);
+    checkKey(keys, "-clock_aware_history", clock.history);
+    if (auto it = keys.find("-clock_aware_eta_k"); it != keys.end()) {
+      std::istringstream values(it->second);
+      std::string extra;
+      if (!(values >> clock.k1 >> clock.k2 >> clock.k3) || values >> extra) {
+        throw std::invalid_argument("-clock_aware_eta_k expects three numbers");
+      }
+    }
+    if (auto it = keys.find("-clock_aware_layer_weight"); it != keys.end()) {
+      if (it->second != "uniform" && it->second != "gauss") {
+        throw std::invalid_argument("-clock_aware_layer_weight expects gauss or uniform");
+      }
+      clock.uniform = it->second == "uniform";
+    }
+    if (!(clock.k1 > 0 && std::isfinite(clock.k1) && clock.k2 >= 0
+          && std::isfinite(clock.k2) && clock.k3 >= 0 && clock.k3 <= 1)
+        || std::log(double(clock.k1)) + double(clock.k2) * clock.k3
+               > std::log(double(std::numeric_limits<float>::max()))) {
+      throw std::invalid_argument(
+          "-clock_aware_eta_k expects finite k1 > 0, k2 >= 0, k3 in [0, 1], and a representable eta");
+    }
+    if (!(clock.start_overflow > 0 && clock.start_overflow <= 1)) {
+      throw std::invalid_argument("-clock_aware_start_overflow expects a value in (0, 1]");
+    }
+    if (!(clock.history >= 0 && clock.history < 1)) {
+      throw std::invalid_argument("-clock_aware_history expects a value in [0, 1)");
+    }
+  }
 
   if (auto it = keys.find("-density"); it != keys.end()) {
     if (it->second == "uniform") {

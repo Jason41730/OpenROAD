@@ -98,6 +98,12 @@ global_placement
     [-keep_resize_below_overflow]
     [-disable_revert_if_diverge]
     [-disable_pin_density_adjust]
+    [-clock_aware]
+    [-clock_aware_eta_k {k1 k2 k3}]
+    [-clock_aware_start_overflow overflow]
+    [-clock_aware_layer_weight mode]
+    [-clock_aware_history beta]
+    [-clock_aware_drop_clock_net]
     [-enable_routing_congestion]
 ```
 
@@ -138,6 +144,23 @@ global_placement
 | `-routability_inflation_ratio_coef` | Set inflation ratio coefficient for routability mode. The default value is `2`, and the allowed values are floats. |
 | `-routability_max_inflation_ratio` | Set inflation ratio threshold for routability mode to prevent overly aggressive adjustments. The default value is `3`, and the allowed values are floats. |
 | `-routability_rc_coefficients` | Set routability RC coefficients for calculating the averate routing congestion. They relate to the 0.5%, 1%, 2%, and 5% most congested tiles. It comes in the form of a Tcl List `{k1, k2, k3, k4}`. The default value for each coefficient is `{1.0, 1.0, 0.0, 0.0}` respectively, and the allowed values are floats. |
+
+#### Clock-Aware Arguments
+
+| Switch Name | Description |
+| ----- | ----- |
+| `-clock_aware` | Enable a clock wirelength term in Nesterov global placement. Disabled by default. |
+| `-clock_aware_eta_k` | Coefficients for the term's overflow-dependent weight, default `{6 10 0.1}`. |
+| `-clock_aware_start_overflow` | Enable the clock term below this unscaled placement overflow, default `0.6`. |
+| `-clock_aware_layer_weight` | `gauss` for the published Gaussian layer weighting (default) or `uniform` for equal weights. |
+| `-clock_aware_history` | Weight of the prior iteration's clock force for each sink in `[0, 1)`, default `0`. |
+| `-clock_aware_drop_clock_net` | Omit modeled clock nets from the regular weighted-average force while the clock term is active. |
+
+The clock model builds a means-and-medians tree from pre-CTS sequential sinks
+each active iteration. A tree snapshot is reused across the line search, and
+each sink receives the weighted descent force along its driver-to-sink path.
+Clock gates identified by Liberty and nets without a unique driver are skipped.
+The reported `Wc` is the model's summed Manhattan edge length in microns.
 
 #### Timing-Driven Arguments
 

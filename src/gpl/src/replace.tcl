@@ -37,6 +37,12 @@ sta::define_cmd_args "global_placement" {\
     [-pad_right pad_right]\
     [-disable_revert_if_diverge]\
     [-disable_pin_density_adjust]\
+    [-clock_aware]\
+    [-clock_aware_eta_k {k1 k2 k3}]\
+    [-clock_aware_start_overflow overflow]\
+    [-clock_aware_layer_weight mode]\
+    [-clock_aware_history beta]\
+    [-clock_aware_drop_clock_net]\
     [-enable_routing_congestion]
 }
 
@@ -57,6 +63,8 @@ proc global_placement { args } {
       -timing_driven_net_weight_max \
       -timing_driven_nets_percentage \
       -keep_resize_below_overflow \
+      -clock_aware_eta_k -clock_aware_start_overflow \
+      -clock_aware_layer_weight -clock_aware_history \
       -pad_left -pad_right} \
     flags {-skip_initial_place \
       -force_center_initial_place \
@@ -68,9 +76,18 @@ proc global_placement { args } {
       -incremental \
       -disable_revert_if_diverge \
       -disable_pin_density_adjust \
+      -clock_aware -clock_aware_drop_clock_net \
       -enable_routing_congestion}
 
   sta::check_argc_eq0 "global_placement" $args
+  if { ![info exists flags(-clock_aware)] &&
+       ([llength [array names keys -clock_aware_*]] ||
+        [info exists flags(-clock_aware_drop_clock_net)]) } {
+    utl::error GPL 365 "Clock-aware placement options require -clock_aware."
+  }
+  if { [info exists flags(-clock_aware)] && [info exists flags(-skip_nesterov_place)] } {
+    utl::error GPL 366 "-clock_aware requires a Nesterov placement pass."
+  }
 
   if { [info exists flags(-incremental)] } {
     gpl::replace_incremental_place_cmd [array get keys] [array get flags]

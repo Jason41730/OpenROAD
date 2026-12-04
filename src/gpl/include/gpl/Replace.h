@@ -44,6 +44,18 @@ class NesterovPlace;
 using Cluster = std::vector<odb::dbInst*>;
 using Clusters = std::vector<Cluster>;
 
+struct ClockAwareOptions
+{
+  bool enabled = false;
+  bool drop_clock_net = false;
+  bool uniform = false;
+  float k1 = 6.0f;
+  float k2 = 10.0f;
+  float k3 = 0.1f;
+  float start_overflow = 0.6f;
+  float history = 0.0f;
+};
+
 struct PlaceOptions
 {
   int initialPlaceMaxIter = 20;
@@ -92,6 +104,8 @@ struct PlaceOptions
   // OpenDB should have these values.
   int padLeft = 0;
   int padRight = 0;
+
+  ClockAwareOptions clock_aware;
 
   void skipIo();
   void validate(utl::Logger* log);

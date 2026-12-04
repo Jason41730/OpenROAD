@@ -36,6 +36,8 @@ or_integration_tests(
     simple09
     simple10
     region01
+  PASSFAIL_TESTS
+    clock_aware01
 )
 
 

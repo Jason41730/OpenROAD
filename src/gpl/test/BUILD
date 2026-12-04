@@ -10,6 +10,7 @@ TESTS = [
     "clust01",
     "clust02",
     "clust03",
+    "clock_aware01",
     "cluster_place01",
     "convergence01",
     "core01",
@@ -88,6 +89,8 @@ MANUAL_FOR_BAZEL_TESTS = [
     name = test_name,
     data = [":test_resources"],
     tags = ["manual"] if test_name in MANUAL_FOR_BAZEL_TESTS else [],
+        check_log = test_name != "clock_aware01",
+        check_passfail = test_name == "clock_aware01",
 ) for test_name in TESTS]
 
 PY_TESTS = [

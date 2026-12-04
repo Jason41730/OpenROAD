@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "AbstractGraphics.h"
+#include "clockAware.h"
 #include "db_sta/dbSta.hh"
 #include "graphicsNone.h"
 #include "initialPlace.h"
@@ -315,6 +316,16 @@ int Replace::doNesterovPlace(const int threads,
   checkHasCoreRows();
   if (!initNesterovPlace(options, threads, true)) {
     return 0;
+  }
+  if (options.clock_aware.enabled) {
+    nbc_->setClockAware(std::make_unique<ClockAware>(
+        options.clock_aware,
+        db_->getChip()->getBlock(),
+        sta_->getDbNetwork(),
+        *nbc_,
+        log_));
+  } else if (nbc_->clockAware()) {
+    nbc_->setClockAware(nullptr);
   }
 
   log_->info(GPL, 7, "---- Execute Nesterov Global Placement.");

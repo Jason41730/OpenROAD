@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "boost/unordered/unordered_flat_map.hpp"
+#include "clockAware.h"
 #include "gpl/Replace.h"
 #include "odb/db.h"
 #include "placerBase.h"
@@ -811,6 +812,12 @@ class NesterovBaseCommon
   const std::vector<GNet*>& getGNets() const { return gNets_; }
   const std::vector<GPin*>& getGPins() const { return gPins_; }
 
+  void setClockAware(std::unique_ptr<ClockAware> clock)
+  {
+    clock_aware_ = std::move(clock);
+  }
+  ClockAware* clockAware() const { return clock_aware_.get(); }
+
   //
   // placerBase To NesterovBase functions
   //
@@ -932,6 +939,7 @@ class NesterovBaseCommon
   int new_gcells_count_;
   int deleted_gcells_count_;
   nesterovDbCbk* db_cbk_{nullptr};
+  std::unique_ptr<ClockAware> clock_aware_;
 };
 
 // Stores instances belonging to a specific power domain
@@ -957,6 +965,7 @@ class NesterovBase
   float getDensityPenalty() const { return densityPenalty_; }
 
   float getWireLengthGradSum() const { return wireLengthGradSum_; }
+  float getClockGradSum() const { return clockGradSum_; }
   float getDensityGradSum() const { return densityGradSum_; }
 
   // update gCells with cx, cy
@@ -1254,6 +1263,7 @@ class NesterovBase
   void appendParallelVectors();
 
   float wireLengthGradSum_ = 0;
+  float clockGradSum_ = 0;
   float densityGradSum_ = 0;
 
   // opt_phi_cof

@@ -145,7 +145,7 @@ void NesterovPlace::npUpdateNextGradient(
   float wireLengthGradSum = nb->getWireLengthGradSum();
   float densityGradSum = nb->getDensityGradSum();
 
-  if (wireLengthGradSum == 0
+  if (wireLengthGradSum == 0 && nb->getClockGradSum() == 0
       && recursionCntWlCoef_ < gpl::NesterovPlaceVars::maxRecursionWlCoef) {
     wireLengthCoefX_ *= 0.5;
     wireLengthCoefY_ *= 0.5;
@@ -1057,6 +1057,17 @@ int NesterovPlace::doNesterovPlace(int start_iter)
   }
 
   // Core Nesterov Loop
+  auto* clock = nbc_->clockAware();
+  float clock_overflow = average_overflow_unscaled_;
+  if (clock && start_iter == 0) {
+    // Initial overflow precedes the first call to updateNextIter.
+    clock_overflow = 0;
+    for (const auto& nb : nbVec_) {
+      clock_overflow += nb->getSumOverflowUnscaled();
+    }
+    clock_overflow /= nbVec_.size();
+  }
+  bool previous_clock_iteration = false;
   int nesterov_iter = start_iter;
   for (; nesterov_iter < npVars_.maxNesterovIter; nesterov_iter++) {
     const float prevA = curA;
@@ -1068,7 +1079,28 @@ int NesterovPlace::doNesterovPlace(int start_iter)
     // coeff is (a_k - 1) / ( a_(k+1) ) in paper.
     const float coeff = (prevA - 1.0) / curA;
 
+    if (clock) {
+      const bool clock_iteration = clock->applies(clock_overflow);
+      if (clock_iteration || previous_clock_iteration) {
+        for (auto& nb : nbVec_) {
+          nb->updateDensityCenterCurSLP();
+          nb->updateDensityForceBin();
+        }
+        nbc_->updateWireLengthForceWA(wireLengthCoefX_, wireLengthCoefY_);
+        clock->beginIteration(nesterov_iter, clock_overflow,
+                              {wireLengthCoefX_, wireLengthCoefY_});
+        // The base point and all line search trials must use the same tree.
+        for (auto& nb : nbVec_) {
+          nb->nbUpdateCurGradient(wireLengthCoefX_, wireLengthCoefY_);
+        }
+      }
+      previous_clock_iteration = clock_iteration;
+    }
     doBackTracking(coeff);
+    if (clock && previous_clock_iteration) {
+      // Finish before timing-driven callbacks can change the netlist.
+      clock->endIteration(num_region_diverged_ == 0);
+    }
 
     // Adjust Phi dynamically for larger designs
     for (auto& nb : nbVec_) {
@@ -1080,6 +1112,7 @@ int NesterovPlace::doNesterovPlace(int start_iter)
     }
 
     updateNextIter(nesterov_iter);
+    clock_overflow = average_overflow_unscaled_;
 
     updateIterGraphics(nesterov_iter,
                        reports_dir,
@@ -1096,12 +1129,16 @@ int NesterovPlace::doNesterovPlace(int start_iter)
       ++npVars_.maxNesterovIter;
     }
 
+    const int timing_count_before = timing_driven_count;
     runTimingDriven(nesterov_iter,
                     timing_driven_dir,
                     routability_driven_revert_count,
                     timing_driven_count,
                     td_accumulated_delta_area,
                     is_routability_gpl_iter);
+    if (clock && timing_count_before != timing_driven_count) {
+      clock->discoverClocks();
+    }
 
     if (isDiverged(diverge_snapshot_WlCoefX,
                    diverge_snapshot_WlCoefY,
@@ -1140,6 +1177,9 @@ int NesterovPlace::doNesterovPlace(int start_iter)
 
   if (num_region_diverged_ > 0) {
     log_->error(GPL, divergeCode_, divergeMsg_);
+  }
+  if (clock) {
+    clock->reportFinalLength();
   }
 
   if (graphics_ && graphics_->enabled() && npVars_.debug) {
