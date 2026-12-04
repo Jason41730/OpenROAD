@@ -174,13 +174,18 @@ void NesterovPlace::init()
 {
   // foreach nesterovbase call init
   total_sum_overflow_ = 0;
+  initial_clock_overflow_ = 0;
   float totalBaseWireLengthCoeff = 0;
   for (auto& nb : nbVec_) {
     nb->setNpVars(&npVars_);
     nb->initDensity1();
     total_sum_overflow_ += nb->getSumOverflow();
+    initial_clock_overflow_ += nb->getSumOverflowUnscaled();
     totalBaseWireLengthCoeff += nb->getBaseWireLengthCoef();
   }
+  // initDensity2 evaluates a different (previous SLP) point to seed the
+  // step length. Preserve the actual initial overflow for the clock schedule.
+  initial_clock_overflow_ /= nbVec_.size();
 
   std::shared_ptr<utl::PrometheusRegistry> registry = log_->getRegistry();
   auto& hpwl_gauge_family
@@ -1058,15 +1063,8 @@ int NesterovPlace::doNesterovPlace(int start_iter)
 
   // Core Nesterov Loop
   auto* clock = nbc_->clockAware();
-  float clock_overflow = average_overflow_unscaled_;
-  if (clock && start_iter == 0) {
-    // Initial overflow precedes the first call to updateNextIter.
-    clock_overflow = 0;
-    for (const auto& nb : nbVec_) {
-      clock_overflow += nb->getSumOverflowUnscaled();
-    }
-    clock_overflow /= nbVec_.size();
-  }
+  float clock_overflow =
+      start_iter == 0 ? initial_clock_overflow_ : average_overflow_unscaled_;
   bool previous_clock_iteration = false;
   int nesterov_iter = start_iter;
   for (; nesterov_iter < npVars_.maxNesterovIter; nesterov_iter++) {

@@ -136,6 +136,7 @@ class NesterovPlace
   // The average here is between regions (NB objects)
   float average_overflow_ = 0;
   float average_overflow_unscaled_ = 0;
+  float initial_clock_overflow_ = 0;
 
   // Snapshot saving for revert if diverge
   float diverge_snapshot_average_overflow_unscaled_ = 0;
